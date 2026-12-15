@@ -82,6 +82,14 @@ highlighter), which is not on nuget.org yet. Keep it until it is.
   token and chats) to a temporary folder before any test; chat tests answer from `FakeModelServer`; test windows get
   key stores of their own (`MainWindow.ChatKeys`) and pipes of their own (`AgentPipe`).
 
+- **The icon** is drawn in `AVASvgMaker/Assets/Icon/AppIcon.svg` (and `AppIcon-small.svg` for 16 to 24 px); run
+  `Assets/Icon/make-icons.sh` after changing either and commit the `.ico`, `.png` and `.icns` it writes. Every
+  window gets the icon from a style in `App.axaml`, so new windows need nothing. `build.sh` puts the macOS targets
+  in `AVASvgMaker.app` (everything published in `Contents/MacOS`, `packaging/macos/Info.plist`, the `.icns`), on
+  any OS, with no codesign step and no macOS runner; on Linux, `AVASvgMaker install-desktop` (`DesktopEntry.cs`,
+  run by `Program` before any window) writes a desktop entry whose `StartupWMClass` is the window's X11 class,
+  `AVASvgMaker`.
+
 ## Making a change
 
 - Add or update tests with each change. `dotnet test AVASvgMaker.Tests` must pass.
@@ -93,7 +101,8 @@ highlighter), which is not on nuget.org yet. Keep it until it is.
 
 `.github/workflows/release.yml` runs only on a `v*` tag or a manual run, not on every push.
 
-- It runs the tests, then `./build.sh` publishes win-x64/arm64, linux-x64/arm64 and osx-x64/arm64.
+- It runs the tests, then `./build.sh` publishes win-x64/arm64, linux-x64/arm64 and osx-x64/arm64 (as `AVASvgMaker.app`).
 - It also builds the user guide PDF for that version.
 - On a tag it makes a draft release and publishes it only once every file is attached.
-- A manual run can also build ahead-of-time native binaries on a runner of each OS; these are not released.
+- A manual run can also build ahead-of-time native binaries for Windows and Linux on a runner of each; these are
+  not released. No job uses a macOS runner.

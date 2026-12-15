@@ -72,8 +72,9 @@ jobs:
           - { rid: linux-arm64, os: ubuntu-24.04-arm }
           - { rid: win-x64,     os: windows-latest }
           - { rid: win-arm64,   os: windows-11-arm }
-          - { rid: osx-x64,     os: macos-13 }
-          - { rid: osx-arm64,   os: macos-14 }
+          # No macOS: this repository's builds use no macOS runners (they waited for capacity and were
+          # cancelled). The released macOS apps are the single-file builds above, made on Linux; an
+          # ahead-of-time macOS build needs a Mac, so make one there with ./build.sh --mode aot.
 
     steps:
       - uses: actions/checkout@v7

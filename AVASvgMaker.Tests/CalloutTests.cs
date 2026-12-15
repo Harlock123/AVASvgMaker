@@ -262,7 +262,7 @@ public class CalloutTests
         callout.TailPort = 0;
 
         var json = ShapeClipboard.Copy(document, [callout]);
-        var pasted = DiagramFile.FromJson(json).Pages[0].Shapes.OfType<CalloutShape>().Single();
+        var pasted = DiagramFile.FromJson(json!).Pages[0].Shapes.OfType<CalloutShape>().Single();
 
         Assert.Null(pasted.TailShape);
     }

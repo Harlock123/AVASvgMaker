@@ -41,9 +41,25 @@ what each does - without any of the how-it-works below.
 | Linux, Intel and AMD | `AVASvgMaker-`*`version`*`-linux-x64.tar.gz` |
 | Linux on ARM | `AVASvgMaker-`*`version`*`-linux-arm64.tar.gz` |
 
-The tarballs keep the executable bit; if it goes missing on the way, `chmod +x AVASvgMaker`.
-macOS will also want the binary cleared from quarantine before it will open something
-downloaded from the web.
+Unpack it, then:
+
+- **Windows:** run `AVASvgMaker.exe`.
+- **macOS:** open `AVASvgMaker.app` (drag it to Applications if you like). It opens as an app, with its
+  icon in Finder and the Dock, not in a Terminal window. It is not signed with a developer certificate,
+  so the first time, right-click it and choose Open (or `xattr -dr com.apple.quarantine AVASvgMaker.app`).
+- **Linux:** run `./AVASvgMaker`. To put it in the app launcher (Omarchy's included) with its icon, run
+  `./AVASvgMaker install-desktop` once; again if you move the program, and `./AVASvgMaker uninstall-desktop`
+  takes it out. It writes `~/.local/share/applications/avasvgmaker.desktop` and the icon, and needs no root.
+
+The Linux tarballs keep the executable bit; if it goes missing on the way, `chmod +x AVASvgMaker`.
+
+**The icon** (AVASvgMaker's own): a little flowchart - a box, a decision diamond and an end circle joined
+by connectors - on a page's grid. It is drawn in `AVASvgMaker/Assets/Icon/AppIcon.svg` (and
+`AppIcon-small.svg`, simpler, for 16 to 24 px); `make-icons.sh` beside them renders `AppIcon.ico` (the
+Windows .exe's `ApplicationIcon`, and every window's icon by `App.axaml`'s style), `AppIcon.png` (the Linux
+desktop entry's) and `AppIcon.icns` (the app bundle's). `build.sh` puts the macOS program in
+`AVASvgMaker.app` with the icon and `packaging/macos/Info.plist`, on any OS: the SDK has already signed
+the program ad hoc, which is all Apple silicon asks.
 
 Or [build it yourself](#building).
 
@@ -1190,7 +1206,8 @@ same script builds them locally.
 The default is a **self-contained single-file** publish: one executable per target with the
 .NET runtime and Avalonia's native libraries inside it. Nothing to install, nothing beside it,
 and the .NET SDK cross-publishes these from any host - so all six come out of whichever
-machine you happen to be on, in about a minute:
+machine you happen to be on, in about a minute. The macOS targets come out as `AVASvgMaker.app`,
+an app bundle with the icon, inside the archive:
 
 ```
 AVASvgMaker 1.2.0 - single build on linux
@@ -1242,8 +1259,9 @@ what the machine it runs on can and says plainly what it skipped:
   win-x64      skipped - ahead-of-time compilation needs a Windows machine
 ```
 
-To get native builds of everything, run the workflow by hand with the *native* option ticked;
-it puts each target on a runner of its own operating system.
+To get native builds for Windows and Linux, run the workflow by hand with the *native* option
+ticked; it puts each target on a runner of its own operating system. The workflow uses no macOS
+runners, so a native macOS build is made on a Mac with `./build.sh --mode aot`.
 
 |  | Single file | Native |
 |---|---|---|

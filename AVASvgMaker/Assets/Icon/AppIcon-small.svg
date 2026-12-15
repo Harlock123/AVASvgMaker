@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- AppIcon.svg for the smallest sizes (16 to 24): no grid, no arrowheads; the box, the diamond and the circle, with one connector. -->
+  <rect x="0" y="0" width="16" height="16" rx="3" fill="#1c2538"/>
+  <path d="M8 4.5H11.5V8" fill="none" stroke="#e8eef7" stroke-width="1.5"/>
+  <rect x="2" y="2" width="7" height="5" rx="1" fill="#4fb8f2"/>
+  <path d="M11.5 7 L15 10.5 L11.5 14 L8 10.5 Z" fill="#ffb547"/>
+  <circle cx="4.5" cy="11.5" r="2.5" fill="#6fd08c"/>
+</svg>

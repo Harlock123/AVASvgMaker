@@ -136,6 +136,22 @@ for rid in "${TARGETS[@]}"; do
   rm -f "$stage"/*.pdb "$stage"/*.dbg "$stage"/*.dwarf
   rm -f "$stage.log"
 
+  # On macOS the program goes in an app bundle, AVASvgMaker.app, with its icon, so Finder and the Dock show
+  # it and it opens without a Terminal window. Everything published goes in Contents/MacOS (an AOT build's
+  # libraries must stay beside the program). Made on any OS: the SDK has already signed the program ad hoc,
+  # which is what Apple silicon needs to run it, and the bundle needs nothing more.
+  if [[ "$target_os" == "osx" ]]; then
+    app="$stage/AVASvgMaker.app"
+    mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+    find "$stage" -mindepth 1 -maxdepth 1 ! -name AVASvgMaker.app -exec mv {} "$app/Contents/MacOS/" \;
+    chmod +x "$app/Contents/MacOS/AVASvgMaker"
+    cp AVASvgMaker/Assets/Icon/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+    sed "s/__VERSION__/$VERSION/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
+    if command -v python3 > /dev/null; then
+      python3 -c "import plistlib, sys; plistlib.load(open(sys.argv[1], 'rb'))" "$app/Contents/Info.plist"
+    fi
+  fi
+
   # One archive per target, so a release has one file per platform either way.
   archive="$OUTPUT/AVASvgMaker-$VERSION-$rid"
 

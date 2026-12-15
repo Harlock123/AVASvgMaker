@@ -6,12 +6,15 @@ AVASvgMaker is a diagram editor. You drag shapes from the toolbox onto a page, l
 join them with connectors that route themselves around whatever is in the way.
 
 There is nothing to install. Download the file for your machine from the releases page, unpack
-it and run it: the .NET runtime and everything else it needs are inside the one file.
+it and run it: the .NET runtime and everything else it needs are inside it.
 
-- On Linux and macOS the archive keeps the executable bit. If it goes missing on the way,
-  `chmod +x AVASvgMaker`.
-- macOS will want the file cleared from quarantine before it will open something downloaded
-  from the web.
+- **Windows:** run `AVASvgMaker.exe`.
+- **macOS:** open `AVASvgMaker.app` (drag it to Applications if you like). The first time, right-click
+  it and choose Open: it is not signed with a developer certificate, so macOS asks once.
+- **Linux:** run `./AVASvgMaker`. The archive keeps the executable bit; if it goes missing on the way,
+  `chmod +x AVASvgMaker`. To put AVASvgMaker in the app launcher with its icon, run
+  `./AVASvgMaker install-desktop` once (again if you move it); `./AVASvgMaker uninstall-desktop` takes it
+  out.
 
 Your work is saved in `.avadiag` files. That is the format to keep drawings in - it holds
 everything, including the things an exported picture cannot. Exports are for handing your

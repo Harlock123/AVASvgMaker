@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- AVASvgMaker's icon: a little flowchart on a drawing page's grid (a box, a decision diamond and an end
+       circle, joined by elbow connectors), the kind of diagram the program draws.
+       The source of AppIcon.ico, AppIcon.png and AppIcon.icns (with AppIcon-small.svg for the smallest
+       sizes): run make-icons.sh beside it after changing it. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#243049"/>
+      <stop offset="1" stop-color="#141a28"/>
+    </linearGradient>
+    <clipPath id="tile"><rect x="8" y="8" width="240" height="240" rx="40"/></clipPath>
+    <marker id="arrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#e8eef7"/>
+    </marker>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="40" fill="url(#bg)"/>
+  <!-- the page's grid -->
+  <g clip-path="url(#tile)" stroke="#8fa6d6" stroke-opacity="0.14" stroke-width="2">
+    <path d="M8 48H248M8 88H248M8 128H248M8 168H248M8 208H248M48 8V248M88 8V248M128 8V248M168 8V248M208 8V248"/>
+  </g>
+  <!-- connectors -->
+  <g fill="none" stroke="#e8eef7" stroke-width="9" stroke-linejoin="round" marker-end="url(#arrow)">
+    <path d="M132 72H184V92"/>
+    <path d="M184 176V196H130"/>
+  </g>
+  <!-- process box, decision diamond, end circle -->
+  <rect x="36" y="44" width="96" height="56" rx="12" fill="#4fb8f2" stroke="#0e2238" stroke-width="4"/>
+  <path d="M184 100 L226 140 L184 180 L142 140 Z" fill="#ffb547" stroke="#3a2406" stroke-width="4" stroke-linejoin="round"/>
+  <circle cx="88" cy="196" r="34" fill="#6fd08c" stroke="#0f2c18" stroke-width="4"/>
+  <rect x="9.5" y="9.5" width="237" height="237" rx="39" fill="none" stroke="#0a0e16" stroke-width="3"/>
+</svg>
