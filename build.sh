@@ -29,7 +29,8 @@ PROJECT="AVASvgMaker/AVASvgMaker.csproj"
 ALL_TARGETS=(linux-x64 linux-arm64 win-x64 win-arm64 osx-x64 osx-arm64)
 
 MODE="single"
-VERSION="1.0.0"
+# The csproj's <Version> unless --version says otherwise (a release passes its tag's).
+VERSION="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$PROJECT" | head -1)"
 OUTPUT="dist"
 TARGETS=("${ALL_TARGETS[@]}")
 
@@ -112,6 +113,7 @@ for rid in "${TARGETS[@]}"; do
     args=(--self-contained true
           -p:PublishSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:IncludeAllContentForSelfExtract=true
           -p:DebugType=none
           -p:DebugSymbols=false)
   fi
@@ -138,8 +140,10 @@ for rid in "${TARGETS[@]}"; do
 
   # On macOS the program goes in an app bundle, AVASvgMaker.app, with its icon, so Finder and the Dock show
   # it and it opens without a Terminal window. Everything published goes in Contents/MacOS (an AOT build's
-  # libraries must stay beside the program). Made on any OS: the SDK has already signed the program ad hoc,
-  # which is what Apple silicon needs to run it, and the bundle needs nothing more.
+  # libraries must stay beside the program). The SDK signs the program alone; on a Mac, codesign then signs
+  # the whole bundle (ad hoc: there's no developer ID), sealing Info.plist and the icon into the signature,
+  # since a program signed alone in an unsealed bundle is one more reason for macOS to call the app damaged.
+  # Released macOS builds are made on a Mac (the workflow's macos-15 job); elsewhere the bundle is unsealed.
   if [[ "$target_os" == "osx" ]]; then
     app="$stage/AVASvgMaker.app"
     mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -150,6 +154,10 @@ for rid in "${TARGETS[@]}"; do
     if command -v python3 > /dev/null; then
       python3 -c "import plistlib, sys; plistlib.load(open(sys.argv[1], 'rb'))" "$app/Contents/Info.plist"
     fi
+    if [[ "$HOST_OS" == "osx" ]]; then
+      codesign --force --sign - "$app" > /dev/null
+      codesign --verify --deep --strict "$app"
+    fi
   fi
 
   # One archive per target, so a release has one file per platform either way.
@@ -158,7 +166,8 @@ for rid in "${TARGETS[@]}"; do
   if [[ "$target_os" == "win" ]] && make_zip "$(pwd)/$archive.zip" "$stage"; then
     archive="$archive.zip"
   else
-    tar -czf "$archive.tar.gz" -C "$stage" .
+    # COPYFILE_DISABLE: no ._ AppleDouble files for a Mac's extended attributes.
+    COPYFILE_DISABLE=1 tar -czf "$archive.tar.gz" -C "$stage" .
     archive="$archive.tar.gz"
   fi
 

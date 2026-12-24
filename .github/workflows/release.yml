@@ -1,8 +1,13 @@
 name: build
 
-# The .NET SDK cross-publishes self-contained apps from any host, so all six
-# targets are built on one runner. Each comes out as a single executable with
-# the runtime and Avalonia's native libraries inside it.
+# The .NET SDK cross-publishes self-contained apps from any host, so the Windows and Linux
+# targets are built on one Linux runner. The macOS ones are built on a Mac (Apple silicon), so
+# Apple's own codesign can seal the app bundle and the arm64 build can be started there. Each
+# comes out as a single executable with the runtime and Avalonia's native libraries inside it.
+#
+# Releases don't go through Actions artifacts (the account's artifact storage is full): on a
+# tag, the draft job makes a draft release, each build job uploads its own files to it, and the
+# publish job publishes it once every file is there.
 #
 # Ahead-of-time compilation is the exception: it cannot cross operating systems,
 # and it leaves libSkiaSharp and libHarfBuzzSharp beside the executable rather
@@ -18,45 +23,131 @@ on:
         type: boolean
         default: false
 
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
 jobs:
   # Nothing is released that the suite has not agreed to. Headless, so the drag and export
   # tests are the real controls doing the real thing, on a runner with no display.
   test:
     name: tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pinned: ubuntu-latest moves to 26 on 2026-10-19
 
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '10.0.401' # pinned: 10.0.403 won't download (HTTP 409 from Microsoft, 2026-10-25)
 
       - name: Run the suite
         run: dotnet test AVASvgMaker.Tests --configuration Release --logger 'console;verbosity=normal'
 
-  single-file:
-    name: single file
+  # The tag's release, as a draft nobody sees until the publish job has checked it is whole.
+  draft:
     needs: test
-    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: packaging/release-install.md
+          sparse-checkout-cone-mode: false
+      - name: Make the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && exit 0  # a rerun: it is there already
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "AVASvgMaker $GITHUB_REF_NAME" \
+            --notes-file packaging/release-install.md --generate-notes  # how to install, then the changelog
+
+  single-file:
+    name: single file ${{ matrix.os == 'macos-15' && 'macOS' || 'Windows and Linux' }}
+    needs: [test, draft]
+    # The draft job is skipped on a manual run; build anyway.
+    if: ${{ !cancelled() && needs.test.result == 'success' && needs.draft.result != 'failure' }}
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, targets: 'win-x64 win-arm64 linux-x64 linux-arm64' }
+          - { os: macos-15,     targets: 'osx-x64 osx-arm64' }
 
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '10.0.401' # pinned: 10.0.403 won't download (HTTP 409 from Microsoft, 2026-10-25)
 
-      - name: Build every target
+      - name: Build
+        shell: bash
         run: |
           version="${GITHUB_REF_NAME#v}"
           [[ "$version" == "$GITHUB_REF_NAME" ]] && version="0.0.0-dev"
-          ./build.sh --version "$version"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          ./build.sh --version "$version" --targets "${{ matrix.targets }}"
+
+      # One file each, with Avalonia's native libraries packed inside, built for the program's own machine;
+      # every Windows .exe with its icon; and the programs that can start here, started.
+      - name: Check the programs
+        shell: bash
+        run: |
+          set -euo pipefail
+          pip3 install --quiet pefile 2>/dev/null || pip3 install --quiet --break-system-packages pefile
+          for rid in ${{ matrix.targets }}; do
+            case "$rid" in
+              win-*)   program="dist/$rid/AVASvgMaker.exe"; libs="libSkiaSharp.dll libHarfBuzzSharp.dll" ;;
+              linux-*) program="dist/$rid/AVASvgMaker";     libs="libSkiaSharp.so libHarfBuzzSharp.so" ;;
+              osx-*)   program="dist/$rid/AVASvgMaker.app/Contents/MacOS/AVASvgMaker"
+                       libs="libSkiaSharp.dylib libHarfBuzzSharp.dylib libAvaloniaNative.dylib" ;;
+            esac
+            python3 tools/check_single_file.py "$program" $libs
+            [[ "$rid" == win-* ]] && python3 tools/check_exe_icon.py "$program"
+            if [[ "$rid" == osx-* ]]; then
+              app="dist/$rid/AVASvgMaker.app"
+              [ "$(ls "$app/Contents/MacOS" | wc -l)" -eq 1 ]
+              codesign --verify --deep --strict --verbose=2 "$app"
+              codesign --display --verbose=2 "$app" 2>&1 | grep -E '^(Identifier|Format|Signature|Sealed Resources)'
+            fi
+            if [[ "$rid" == linux-x64 || "$rid" == osx-arm64 ]]; then
+              out="$("$program" --version)"
+              echo "$out"
+              [[ "$out" == "AVASvgMaker $VERSION" ]]
+            fi
+          done
+
+      - name: Build the guide
+        # The guide is rebuilt here rather than taken from the repository, so the version on its title page is
+        # always the version being released. It needs nothing but the SDK: the builder renders with Skia.
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          dotnet run --project Tools/GuideBuilder -v q -- \
+            USERGUIDE.md "dist/AVASvgMaker-$VERSION-USERGUIDE.pdf" "$VERSION"
+
+      - name: Attach to the draft release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          retry() { for i in 1 2 3 4; do "$@" && return 0; echo "attempt $i failed: $*" >&2; sleep $((i * 15)); done; return 1; }
+          for f in dist/AVASvgMaker-*; do retry gh release upload "$GITHUB_REF_NAME" "$f" --clobber; done
 
       - uses: actions/upload-artifact@v7
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        continue-on-error: true  # the account's artifact storage is full
         with:
-          name: AVASvgMaker
+          name: AVASvgMaker-${{ matrix.os }}
           path: dist/AVASvgMaker-*
+          retention-days: 1
 
   native:
     name: native ${{ matrix.rid }}
@@ -68,20 +159,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { rid: linux-x64,   os: ubuntu-latest }
+          - { rid: linux-x64,   os: ubuntu-24.04 }
           - { rid: linux-arm64, os: ubuntu-24.04-arm }
-          - { rid: win-x64,     os: windows-latest }
+          - { rid: win-x64,     os: windows-2025 }
           - { rid: win-arm64,   os: windows-11-arm }
-          # No macOS: this repository's builds use no macOS runners (they waited for capacity and were
-          # cancelled). The released macOS apps are the single-file builds above, made on Linux; an
-          # ahead-of-time macOS build needs a Mac, so make one there with ./build.sh --mode aot.
+          # No macOS: an ahead-of-time macOS build is made on a Mac with ./build.sh --mode aot.
 
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '10.0.401'
 
       # The native compiler shells out to clang and needs zlib's headers.
       - name: Install the native toolchain
@@ -93,110 +182,53 @@ jobs:
         run: ./build.sh --mode aot --targets "${{ matrix.rid }}" --version "0.0.0-native"
 
       - uses: actions/upload-artifact@v7
+        continue-on-error: true  # the account's artifact storage is full
         with:
           name: AVASvgMaker-native-${{ matrix.rid }}
           path: dist/AVASvgMaker-*
+          retention-days: 1
 
-  # The guide is rebuilt here rather than taken from the repository, so the version on its
-  # title page is always the version being released - not whatever it said the last time
-  # someone regenerated it by hand. It needs nothing but the SDK: the builder renders with
-  # Skia rather than shelling out to a browser or a TeX distribution.
-  guide:
-    name: guide
-    needs: test
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Build the guide
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          [[ "$version" == "$GITHUB_REF_NAME" ]] && version="0.0.0-dev"
-          mkdir -p dist
-          dotnet run --project Tools/GuideBuilder -v q -- \
-            USERGUIDE.md "dist/AVASvgMaker-$version-USERGUIDE.pdf" "$version"
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: AVASvgMaker-guide
-          path: dist/AVASvgMaker-*-USERGUIDE.pdf
-
-  release:
-    needs: [single-file, guide]
+  # Published only when the files on the release are the seven that were built. A release that is short of a
+  # platform stays a draft and the job goes red, rather than going out incomplete.
+  publish:
+    needs: single-file
     if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
 
     steps:
-      - uses: actions/download-artifact@v8
-        with:
-          path: artifacts
-          merge-multiple: true
-
-      # Uploaded one at a time. Seven forty-megabyte files racing each other were slow
-      # enough that the largest of them timed out on its headers, and a failed upload
-      # leaves the release sitting as a draft nobody can see - which is a worse outcome
-      # than a slow release, because nothing says so unless you go and look.
-      #
-      # Held as a draft here on purpose: the step below publishes it, and only once every
-      # file is accounted for. Allowed to fail without failing the job, because the step
-      # below can finish what it started.
-      - uses: softprops/action-gh-release@v3
-        continue-on-error: true
-        with:
-          files: artifacts/*
-          generate_release_notes: true
-          preserve_order: true
-          draft: true
-
-      # What the upload above did not manage, tried again here, and the release published
-      # only when the files on it match the files that were built. A release that is short
-      # of a platform stays a draft and the job goes red, rather than going out incomplete.
-      - name: Fill any gaps, then publish
+      - name: Check every file is there, then publish
         env:
           GH_TOKEN: ${{ github.token }}
-          # This job never checks the repository out - it only needs the built files - so
-          # there is no git remote for gh to work the repository out from. Without this,
-          # every query fails, the release looks empty and it is left as a draft.
           GH_REPO: ${{ github.repository }}
         run: |
           set -uo pipefail
-
           tag="$GITHUB_REF_NAME"
-          want=$(ls artifacts | sort)
-
-          # Nothing to fill in if the release was never made. Checked once here rather than
-          # discovered seven files and twenty-one retries later.
-          if ! gh release view "$tag" >/dev/null 2>&1; then
-            echo "::error::there is no release for $tag to put the files on"
-            exit 1
-          fi
-
-          for name in $want; do
-            for attempt in 1 2 3; do
-              if gh release view "$tag" --json assets --jq '.assets[].name' | grep -qxF "$name"; then
-                break
-              fi
-
-              echo "::notice::uploading $name (attempt $attempt)"
-              gh release upload "$tag" "artifacts/$name" --clobber || true
-              sleep $(( attempt * 10 ))
-            done
-          done
-
+          version="${tag#v}"
+          want=$(for rid in linux-arm64 linux-x64 osx-arm64 osx-x64; do echo "AVASvgMaker-$version-$rid.tar.gz"; done
+                 echo "AVASvgMaker-$version-USERGUIDE.pdf"
+                 for rid in win-arm64 win-x64; do echo "AVASvgMaker-$version-$rid.zip"; done)
           have=$(gh release view "$tag" --json assets --jq '.assets[].name' | sort)
-
-          if [ "$want" != "$have" ]; then
+          if [ "$(echo "$want" | sort)" != "$have" ]; then
             echo "::error::the release is short of files - left as a draft"
-            diff <(echo "$want") <(echo "$have") || true
+            diff <(echo "$want" | sort) <(echo "$have") || true
             exit 1
           fi
-
           gh release edit "$tag" --draft=false
           echo "published $tag with $(echo "$have" | wc -l) files"
+
+      - name: Refresh the portfolio site
+        # Asks Harlock123.github.io to rebuild now, so the site offers this build straight away instead of at
+        # its daily rebuild. Never fails the release.
+        env:
+          SITE_REFRESH_TOKEN: ${{ secrets.SITE_REFRESH_TOKEN }}
+        run: |
+          if [ -z "$SITE_REFRESH_TOKEN" ]; then
+            echo "::notice::SITE_REFRESH_TOKEN is not set; the site will pick this build up at its daily rebuild."
+            exit 0
+          fi
+          curl -sSf -X POST https://api.github.com/repos/Harlock123/Harlock123.github.io/dispatches \
+            -H "Authorization: Bearer $SITE_REFRESH_TOKEN" -H "Accept: application/vnd.github+json" \
+            -d "{\"event_type\":\"portfolio-refresh\",\"client_payload\":{\"repo\":\"$GITHUB_REPOSITORY\"}}" \
+            || echo "::warning::Could not ask the site to refresh; it will pick this build up at its daily rebuild."

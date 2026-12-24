@@ -45,8 +45,11 @@ Unpack it, then:
 
 - **Windows:** run `AVASvgMaker.exe`.
 - **macOS:** open `AVASvgMaker.app` (drag it to Applications if you like). It opens as an app, with its
-  icon in Finder and the Dock, not in a Terminal window. It is not signed with a developer certificate,
-  so the first time, right-click it and choose Open (or `xattr -dr com.apple.quarantine AVASvgMaker.app`).
+  icon in Finder and the Dock, not in a Terminal window. It is not signed with an Apple developer ID, so
+  the first time macOS won't open it: choose **Done**, then in **System Settings › Privacy & Security**
+  scroll down to the note about AVASvgMaker and click **Open Anyway**. If macOS says instead that the app
+  "is damaged", it isn't: run `xattr -dr com.apple.quarantine AVASvgMaker.app` once in Terminal, in the
+  folder it is in.
 - **Linux:** run `./AVASvgMaker`. To put it in the app launcher (Omarchy's included) with its icon, run
   `./AVASvgMaker install-desktop` once; again if you move the program, and `./AVASvgMaker uninstall-desktop`
   takes it out. It writes `~/.local/share/applications/avasvgmaker.desktop` and the icon, and needs no root.
@@ -58,8 +61,10 @@ by connectors - on a page's grid. It is drawn in `AVASvgMaker/Assets/Icon/AppIco
 `AppIcon-small.svg`, simpler, for 16 to 24 px); `make-icons.sh` beside them renders `AppIcon.ico` (the
 Windows .exe's `ApplicationIcon`, and every window's icon by `App.axaml`'s style), `AppIcon.png` (the Linux
 desktop entry's) and `AppIcon.icns` (the app bundle's). `build.sh` puts the macOS program in
-`AVASvgMaker.app` with the icon and `packaging/macos/Info.plist`, on any OS: the SDK has already signed
-the program ad hoc, which is all Apple silicon asks.
+`AVASvgMaker.app` with the icon and `packaging/macos/Info.plist`; on a Mac it also seals the bundle with an
+ad hoc `codesign`, which is how the released macOS builds are made (on a `macos-15` runner).
+
+`AVASvgMaker --version` (or `-v`) prints the name and version and opens no window.
 
 Or [build it yourself](#building).
 
@@ -1221,7 +1226,10 @@ AVASvgMaker 1.2.0 - single build on linux
 ```
 
 Pushing a tag runs the same script in `.github/workflows/release.yml` and attaches the
-archives to the release:
+archives to the release. The Windows and Linux targets are built on Linux; the macOS ones on a
+`macos-15` runner, where `codesign` seals the app bundle and the Apple silicon build is started
+with `--version`. Each program is checked to be one file with Avalonia's native libraries inside
+(`tools/check_single_file.py`), and each Windows `.exe` to carry its icon (`tools/check_exe_icon.py`):
 
 ```bash
 git tag v1.2.0 && git push --tags
@@ -1260,8 +1268,8 @@ what the machine it runs on can and says plainly what it skipped:
 ```
 
 To get native builds for Windows and Linux, run the workflow by hand with the *native* option
-ticked; it puts each target on a runner of its own operating system. The workflow uses no macOS
-runners, so a native macOS build is made on a Mac with `./build.sh --mode aot`.
+ticked; it puts each target on a runner of its own operating system. That option builds no
+macOS target, so a native macOS build is made on a Mac with `./build.sh --mode aot`.
 
 |  | Single file | Native |
 |---|---|---|
