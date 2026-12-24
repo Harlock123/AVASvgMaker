@@ -90,8 +90,9 @@ jobs:
       - name: Build
         shell: bash
         run: |
+          # A tag's version, or on a manual run the csproj's.
           version="${GITHUB_REF_NAME#v}"
-          [[ "$version" == "$GITHUB_REF_NAME" ]] && version="0.0.0-dev"
+          [[ "$version" == "$GITHUB_REF_NAME" ]] && version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' AVASvgMaker/AVASvgMaker.csproj)"
           echo "VERSION=$version" >> "$GITHUB_ENV"
           ./build.sh --version "$version" --targets "${{ matrix.targets }}"
 
